@@ -198,6 +198,13 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
+          exec > >(tee "$RUNNER_TEMP/gaokun3-uefi-build.log") 2>&1
+          brew install llvm
+          export CLANGDWARF_BIN="$(brew --prefix llvm)/bin/"
+          export PATH="${CLANGDWARF_BIN}:$PATH"
+          command -v clang
+          command -v llvm-ar
+          command -v llvm-lib
 
           unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
           device="$GITHUB_WORKSPACE/platform/gaokun3"
@@ -218,8 +225,11 @@ jobs:
           export UNIXNU_EDK2="$edk2"
           export UNIXNU_BUILD_DIR="$build_root/package"
           export JOBS="$(sysctl -n hw.logicalcpu)"
+          grep -q '^build -p ' "$uninxu/package/build.sh"
+          sed -i '' 's/^build -p /build -v -p /; s@ >/dev/null@@' "$uninxu/package/build.sh"
+          grep -q '^build -v -p ' "$uninxu/package/build.sh"
 
-          bash "$unixnu/package/build.sh" -b DEBUG -t CLANGPDB
+          bash "$unixnu/package/build.sh" -b DEBUG -t CLANGDWARF
 
           export WORKSPACE="$build_root/darwinboot"
           export PACKAGES_PATH="$device/drivers/DarwinBoot:$unixnu/package:$edk2"
@@ -229,11 +239,11 @@ jobs:
           export PATH="$EDK_TOOLS_PATH/BinWrappers/PosixLike:$EDK_TOOLS_PATH/Source/C/bin:$PATH"
 
           mkdir -p "$CONF_PATH"
-          build \
+          build -v \
             -p DarwinBootPkg/DarwinBoot.dsc \
             -a AARCH64 \
             -b DEBUG \
-            -t CLANGPDB \
+            -t CLANGDWARF \
             -n "$JOBS"
 
       - name: Stage minimal Gaokun3 ESP
@@ -243,7 +253,7 @@ jobs:
 
           unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
           package_out="$RUNNER_TEMP/gaokun3-uefi-build/package/Build/Out/AARCH64-DEBUG"
-          darwinboot_out="$RUNNER_TEMP/gaokun3-uefi-build/darwinboot/Build/DarwinBoot/DEBUG_CLANGPDB/AARCH64"
+          darwinboot_out="$RUNNER_TEMP/gaokun3-uefi-build/darwinboot/Build/DarwinBoot/DEBUG_CLANGDWARF/AARCH64"
           kernel="$unixnu/out/gaokun3/ipados-27.0.1-24A446/gaokun3/kernel/kernel.macho"
           adt="$RUNNER_TEMP/gaokun3-device-tree/gaokun3.adt"
           esp="$RUNNER_TEMP/gaokun3-esp"
@@ -364,6 +374,7 @@ jobs:
             ${{ runner.temp }}/gaokun3-porting-record.log
             ${{ runner.temp }}/gaokun3-adt-validation.log
             ${{ runner.temp }}/gaokun3-kernel-build.log
+            ${{ runner.temp }}/gaokun3-uefi-build.log
           if-no-files-found: warn
           retention-days: 30
 
