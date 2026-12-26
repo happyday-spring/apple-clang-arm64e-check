@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Source-backed CPU, PSCI, memory placeholder, and GICv3 subset.
+ * Reference: upstream/gaokun3-linux at
+ * d26cabbd50f5e0830cbf9a6bb3ea6154d2fcc085,
+ * arch/arm64/boot/dts/qcom/sc8280xp.dtsi.
+ *
+ * The upstream memory node leaves its size for bootloader fixup and does not
+ * declare /cpus/timebase-frequency. The zero DRAM size cannot satisfy XNU
+ * 12377.121.6, which consumes actual DRAM bounds. The zero timebase remains a
+ * converter sentinel. The device-owned DarwinBoot override patches the ADT
+ * handoff from CNTFRQ_EL0. Its synthetic host test and EDK II build are pending.
+ * Runtime DRAM bounds and target timer verification are still required before
+ * using this DTS for startup.
+ */
+
+/ {
+    #address-cells = <2>;
+    #size-cells = <2>;
+
+    memory@80000000 {
+        device_type = "memory";
+        reg = <0x0 0x80000000 0x0 0x0>;
+    };
+
+    cpus {
+        #address-cells = <2>;
+        #size-cells = <0>;
+        timebase-frequency = <0>;
+
+        cpu@0 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a78c";
+            reg = <0x0 0x0>;
+            enable-method = "psci";
+        };
+
+        cpu@100 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a78c";
+            reg = <0x0 0x100>;
+            enable-method = "psci";
+        };
+
+        cpu@200 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a78c";
+            reg = <0x0 0x200>;
+            enable-method = "psci";
+        };
+
+        cpu@300 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a78c";
+            reg = <0x0 0x300>;
+            enable-method = "psci";
+        };
+
+        cpu@400 {
+            device_type = "cpu";
+            compatible = "arm,cortex-x1c";
+            reg = <0x0 0x400>;
+            enable-method = "psci";
+        };
+
+        cpu@500 {
+            device_type = "cpu";
+            compatible = "arm,cortex-x1c";
+            reg = <0x0 0x500>;
+            enable-method = "psci";
+        };
+
+        cpu@600 {
+            device_type = "cpu";
+            compatible = "arm,cortex-x1c";
+            reg = <0x0 0x600>;
+            enable-method = "psci";
+        };
+
+        cpu@700 {
+            device_type = "cpu";
+            compatible = "arm,cortex-x1c";
+            reg = <0x0 0x700>;
+            enable-method = "psci";
+        };
+    };
+
+    psci {
+        compatible = "arm,psci-1.0";
+        method = "smc";
+    };
+
+    intc: interrupt-controller@17a00000 {
+        compatible = "arm,gic-v3";
+        interrupt-controller;
+        #interrupt-cells = <3>;
+        reg = <0x0 0x17a00000 0x0 0x10000>,
+              <0x0 0x17a60000 0x0 0x100000>;
+        redistributor-stride = <0x0 0x20000>;
+        unixnu,adt-name = "intc";
+    };
+};

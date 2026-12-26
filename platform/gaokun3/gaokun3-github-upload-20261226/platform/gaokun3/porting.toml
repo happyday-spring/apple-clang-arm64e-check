@@ -1,0 +1,189 @@
+schema_version = 1
+
+[device]
+name = "gaokun3"
+soc = "SC8280XP"
+os_profile = "ipados-27.0.1-24A446"
+summary = "Initial UniXNU device-repository scaffold. Profile selection is provisional and the hardware, SoC, firmware, and host build inputs remain incomplete."
+
+[[area]]
+id = "configuration"
+status = "planned"
+components = []
+paths = ["board.toml", "feeds.toml", "configs/**", "patches/xnu/series"]
+inputs = ["Reviewed SC8280XP UniXNU SoC repository and immutable commit", "Selected iPadOS profile and 16 KiB CPU page mode, with target PAC/TGran16/EL2 validation pending"]
+configuration = ["Populate board source pins, component selections, defconfig fragments, and ordered patch series from reviewed inputs"]
+procedure = ["Resolve the board with unixnu defconfig, fetch, status --json, and tree on a supported host"]
+findings = ["The board records the iPadOS 27 arm64e profile and 16 KiB CPU page mode based on the UniXNU profile and same-SoC references. The SC8280XP SoC source remains missing, and target PAC/TGran16/EL2 capability is not verified"]
+completion = ["All selected source pins resolve and the reported profiles, dependencies, and patch order match the reviewed board inputs"]
+limits = ["The empty component list and absent SoC feed prevent configuration resolution"]
+next_action = ["Identify and review a UniXNU-compatible SC8280XP SoC source"]
+evidence = []
+
+[[area]]
+id = "firmware"
+status = "planned"
+components = ["DarwinBoot"]
+paths = ["board.toml", "proprietary-files.txt", "dts/**", "drivers/DarwinBoot/**", "uefi/**"]
+inputs = ["UniXNU-compatible firmware integration and revision", "Target firmware archive, hashes, boot flow, and recovery procedure", "Runtime UEFI memory map, GOP modes, and DTB/ADT handoff"]
+configuration = ["Record firmware DSC/FDF integration, DarwinBoot handoff, GOP, and firmware-file manifest"]
+procedure = ["Build the target firmware on a supported host and inspect its handoff logs"]
+findings = ["The fixed Gaokun3 gk3boot source is an Android/Linux EFI Stub reference; no UniXNU DarwinBoot/UniXNUDxe DSC/FDF integration or target firmware inventory is recorded"]
+completion = ["Firmware builds with required UniXNU modules and enters the kernel with documented memory and display handoff"]
+limits = ["The MateBook probe captured the UEFI memory map and GOP modes. UniXNU firmware integration and the runtime DTB/ADT handoff remain unverified"]
+next_action = ["Use the pinned gk3boot handoff as a protocol reference and review UniXNU firmware integration against the captured memory map and GOP results"]
+evidence = [{ kind = "source", reference = "https://github.com/gaokun3-dev/gk3boot/blob/e4c9cf0de8fc50eab8e87ecc3fa859c1477ebae2/README.md", result = "Documents the Gaokun3 Android boot manager and its Linux EFI Stub handoff." }, { kind = "source", reference = "https://github.com/gaokun3-dev/gk3boot/blob/e4c9cf0de8fc50eab8e87ecc3fa859c1477ebae2/efi/boot/handoff.c", result = "Implements FDT configuration-table installation, LoadFile2 initrd exposure, LoadOptions, and StartImage handoff." }]
+
+[[area]]
+id = "cpu"
+status = "planned"
+components = ["ArmCpu", "ArmDTPlatform"]
+paths = ["dts/**", "configs/**", "package/**"]
+inputs = ["Runtime CPU topology and MPIDR affinities", "PSCI, GICv3 ranges, timer frequency, and interrupt handoff"]
+configuration = ["Map verified SC8280XP CPU and interrupt resources to the selected UniXNU SoC implementation"]
+procedure = ["Build and capture early CPU, timer, and interrupt checkpoints on the target"]
+findings = ["The pinned Linux DTS provides a reference CPU topology. The board DTS sets /cpus/timebase-frequency from the MateBook UEFI measurement. UniXNU copies this single cell to each generated ADT CPU node. The Gaokun3 DarwinBoot override reads CNTFRQ_EL0 and patches the unique running CPU's four-byte ADT property. The synthetic WSL host test passed. The EDK II build and loader handoff remain pending."]
+completion = ["Every enabled CPU reaches its checkpoint and timer/IPI handling passes on each enabled CPU"]
+limits = ["The MateBook UEFI probe measured CNTFRQ_EL0 at 19200000 Hz on the executing CPU. The rebuilt ADT carries that value on all eight CPU nodes. Per-core capabilities and XNU CPU/GIC handoff remain unverified"]
+next_action = ["Compile the host-tested DarwinBoot timebase fixup in EDK II and verify CPU identity, CPU/GIC handoff data, and per-core PAC/TGran16/EL on the target"]
+evidence = []
+
+[[area]]
+id = "memory"
+status = "planned"
+components = []
+paths = ["dts/**", "configs/**", "scripts/**"]
+inputs = ["UEFI memory map, runtime DTB/ADT, reserved regions, and DMA/SMMU ownership"]
+configuration = ["Derive memory and reservation nodes only from target firmware evidence"]
+procedure = ["Compare the captured memory map with the built handoff tree and inspect DMA ranges"]
+findings = ["The SC8280XP Linux memory node has a zero size because its bootloader is expected to fill it. UniXNU devicetree.py checks for one enabled memory node and one reg tuple but currently serializes zero size. The pinned iPadOS XNU 12377.121.6 reads dram-base/dram-size as actual DRAM bounds in both classic and SPTM initialization, and pmap requires a nonzero range to classify DRAM addresses. DarwinBoot puts its selected kernel window in boot_args physBase/memSize and excluded-range properties, which are separate values. HakiOS 22.5 writes its window into dram-base/dram-size, so that behavior does not establish the values expected by this target XNU revision."]
+completion = ["All handoff ranges are accounted for and enabled DMA engines use verified mappings"]
+limits = ["The MateBook UEFI map contains 43 descriptors, with RAM in disjoint physical ranges. The full installed DRAM layout, final handoff map, and SMMU ownership remain pending"]
+next_action = ["Compare the captured UEFI map with the runtime device tree or an equivalent firmware DRAM map. Verify that the proposed XNU DRAM bounds and kernel window preserve all holes and reservations before replacing the zero-size marker"]
+evidence = []
+
+[[area]]
+id = "storage"
+status = "planned"
+components = []
+paths = ["dts/**", "drivers/**", "package/**", "board.toml"]
+inputs = ["PCI enumeration, NVMe identify data, DMA limits, and intended boot/root layout"]
+configuration = ["Select a compatible XNU NVMe/PCIe path and record partition geometry from the target"]
+procedure = ["Validate PCIe link, NVMe reads, partition discovery, and persistence on the device"]
+findings = ["The MateBook Windows inventory reports an online 1,024,209,543,168-byte GPT NVMe disk, model 321JN1024GB. It provides no PCI configuration-space or NVMe identify data, and the UniXNU manifest lacks a verified Gaokun3 NVMe implementation"]
+completion = ["The controller enumerates, known blocks read correctly, and the configured root/Data layout survives reboot"]
+limits = ["Basic Windows NVMe model, size, and GPT status are recorded. PCI identifiers and a board-tested XNU driver path are unavailable"]
+next_action = ["Collect PCI and NVMe identify output and review the available XNU NVMe source"]
+evidence = []
+
+[[area]]
+id = "display"
+status = "planned"
+components = []
+paths = ["dts/**", "drivers/**", "package/**"]
+inputs = ["UEFI GOP modes, panel SKU, DSI lane/timing, reset, backlight, and DPU handoff"]
+configuration = ["Establish GOP early-display configuration before adding a board-specific DPU path"]
+procedure = ["Verify framebuffer geometry and color, then test native panel modes and backlight"]
+findings = ["The Linux DTS describes a 1600x2560 dual-DSI panel. Both MateBook GOP handles report active mode 7 at 2560x1600 with pixel format 1 and a stride of 2560 pixels. Both report FrameBufferBase zero"]
+completion = ["A known frame appears with correct geometry and colors, followed by verified native display and backlight behavior"]
+limits = ["DarwinBoot rejects the reported zero GOP base. The Linux reference address occurs in a reserved range, with no verified active framebuffer layout. Panel SKU and the native DPU path remain pending"]
+next_action = ["Verify a usable framebuffer address and layout or establish another early kernel logging path"]
+evidence = []
+
+[[area]]
+id = "input"
+status = "planned"
+components = []
+paths = ["dts/**", "drivers/**", "package/**"]
+inputs = ["Himax HX83121A touch/pen identity, SPI wiring, GPIO/IRQ behavior, and coordinate orientation"]
+configuration = ["Map the Linux protocol reference to a reviewed UniXNU bus and HID/input implementation"]
+procedure = ["Test reset, interrupt, multitouch IDs, pen reports, release events, and display coordinate mapping"]
+findings = ["Linux HX83121A source offers protocol clues, but no XNU driver or target trace exists"]
+completion = ["Touch and pen reports have stable IDs, correct orientation, and reliable release events"]
+limits = ["No target bus trace or Himax UniXNU driver is available"]
+next_action = ["Review the Linux protocol code and capture target SPI/IRQ behavior during the next MateBook session"]
+evidence = []
+
+[[area]]
+id = "gpu"
+status = "planned"
+components = []
+paths = ["dts/**", "drivers/**", "gpu/**", "package/**"]
+inputs = ["Adreno 690 identity, GMU/ZAP firmware, clocks, power sequence, SMMU stream IDs, and DMA constraints"]
+configuration = ["Separate SC8280XP/A690 hardware support from the PureDarwin framework and ABI dependencies"]
+procedure = ["Verify GPU power, firmware loading, SMMU mappings, submissions, and rendered output on target hardware"]
+findings = ["PureDarwin contains an X13s A690 reference, while UniXNU's listed Adreno path targets A740/SM8550"]
+completion = ["Verified A690 firmware and board sequencing permit stable GPU submission and a known rendered image"]
+limits = ["The X13s implementation is not a Gaokun3 validation and no UniXNU A690 component is selected"]
+next_action = ["Review the A690 source boundaries and verify Gaokun3 firmware inputs before selecting GPU code"]
+evidence = []
+
+[[area]]
+id = "network"
+status = "planned"
+components = []
+paths = ["dts/**", "drivers/**", "package/**", "proprietary-files.txt"]
+inputs = ["WCN6855 PCI ID, PCIe/MSI resources, firmware/calibration files, Bluetooth UART, and board power controls"]
+configuration = ["Review the PureDarwin WCN6855 source against UniXNU PCIe, networking, and firmware interfaces"]
+procedure = ["Validate Wi-Fi scan/association/traffic and Bluetooth discovery/connection independently"]
+findings = ["PureDarwin has a WCN6855 reference; UniXNU support and Gaokun3 board glue are unverified"]
+completion = ["Wi-Fi and Bluetooth pass their transport, firmware, power, and sustained traffic checks"]
+limits = ["The Windows inventory lists WCN685x and Qualcomm Bluetooth, but provides no PCI/UART identifiers or firmware manifest. UniXNU WCN6855 implementation is unavailable"]
+next_action = ["Collect PCI/UART identifiers and firmware information during the next MateBook session"]
+evidence = []
+
+[[area]]
+id = "audio"
+status = "planned"
+components = []
+paths = ["dts/**", "drivers/**", "package/**", "proprietary-files.txt"]
+inputs = ["WCD9380, SoundWire endpoints, DSP/AudioReach links, clocks, and calibration firmware"]
+configuration = ["Map verified Gaokun3 audio resources to an XNU backend and firmware manifest"]
+procedure = ["Test codec enumeration, playback, capture, routing, and suspend/resume"]
+findings = ["The Linux DTS supplies candidate audio topology but no XNU backend or target measurements"]
+completion = ["Required playback/capture paths work with documented routing and power transitions"]
+limits = ["No codec, DSP, or firmware inventory is available"]
+next_action = ["Review the camera/audio DTSI and collect audio firmware details"]
+evidence = []
+
+[[area]]
+id = "power"
+status = "planned"
+components = []
+paths = ["dts/**", "drivers/**", "package/**"]
+inputs = ["PMIC rails, EC protocol, battery/charger interfaces, thermal sensors, and sleep/reset controls"]
+configuration = ["Record verified rail ownership and implement board-specific power services"]
+procedure = ["Test rail sequencing, thermal reporting, charging, shutdown, and supported sleep transitions"]
+findings = ["Linux DTS exposes candidate EC and thermal resources; XNU services and calibration remain absent"]
+completion = ["Reported power and thermal state matches observations and each supported transition restores peripherals"]
+limits = ["No target EC trace, calibration, or power-cycle logs are available"]
+next_action = ["Collect EC identity and read-only power/thermal inventory during the next MateBook session"]
+evidence = []
+
+[[area]]
+id = "packaging"
+status = "planned"
+components = []
+paths = ["board.toml", "feeds.toml", "configs/**", "dts/**", "scripts/**", "proprietary-files.txt"]
+inputs = ["Resolved SoC and component pins, UEFI checkout, firmware inputs, payload inputs, and partition policy"]
+configuration = ["Complete the format 2 board configuration and required firmware/boot-image fields"]
+procedure = ["Run the UniXNU resolver, kernel, package, firmware, payload, and boot-image stages in order"]
+findings = ["No build stage has run for this device repository"]
+completion = ["Each stage produces its expected artifact with command, revision, and log recorded"]
+limits = ["The board is marked as an example and required source, firmware, and host inputs are missing"]
+next_action = ["Resolve the SC8280XP source and establish a supported Linux/macOS build host"]
+evidence = []
+
+[[area]]
+id = "diagnostics"
+status = "planned"
+components = []
+paths = ["logs/**", "scripts/**", "docs/**"]
+inputs = ["A supported serial/log capture path and a target firmware/boot test procedure"]
+configuration = ["Store reproducible host build logs separately from target boot evidence"]
+procedure = ["Capture each build command, revision, output and the earliest confirmed device boot checkpoint"]
+findings = ["Windows Clang 18.1.8 is installed at E:\\Codex\\toolchains\\LLVM\\bin and starts successfully. The DarwinBoot ADT synthetic test reaches compilation but exits because -fPIC is unsupported for the Windows MSVC target. UniXNU board resolution and build have not succeeded"]
+completion = ["Build logs and target logs identify the exact revision and result for each stage"]
+limits = ["A target Windows inventory is recorded, but no device boot log exists. Windows Clang can support local compiler checks, while the full UniXNU build still needs a supported Linux/macOS host"]
+next_action = ["Make the ADT synthetic test compile on the current Windows toolchain, then prepare a supported Linux/macOS host and define a log capture path before the first resolved build"]
+evidence = []

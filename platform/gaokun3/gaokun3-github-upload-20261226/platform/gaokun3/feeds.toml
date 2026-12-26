@@ -1,0 +1,8 @@
+# Local bring-up source. The external repository and commit are recorded in
+# soc/sc8280xp/soc.toml. This local source keeps the board resolver usable
+# while the UniXNU-compatible SC8280XP component repository is being reviewed.
+
+[[source]]
+kind = "soc"
+name = "sc8280xp"
+local = "soc/sc8280xp"

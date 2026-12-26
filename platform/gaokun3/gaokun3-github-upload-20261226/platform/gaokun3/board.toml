@@ -1,0 +1,51 @@
+schema_version = 2
+
+[board]
+example = true
+name = "gaokun3"
+soc = "SC8280XP"
+soc_source = "sc8280xp"
+os_profile = "ipados-27.0.1-24A446"
+description = "Huawei MateBook E Go research port for SC8280XP"
+kit = "gaokun3"
+
+[arch]
+# The iPadOS 27 arm64e profile uses the 16 KiB CPU page-table mode. Same-SoC
+# references select this granule. Runtime TGran16 and EL2 checks remain pending.
+page_size = 16384
+
+[components]
+# These are enough for the first kernel and ADT bring-up. Board peripherals
+# remain unselected until their XNU interfaces are reviewed.
+include = ["ArmDTPlatform", "ArmCpu", "DarwinBoot"]
+
+[kernel]
+defconfig = "gaokun3_defconfig"
+config_fragments = ["arch:configs/common.config", "soc:configs/sc8280xp.config", "os:configs/ipados.config"]
+
+[device_tree]
+source = "device:dts/gaokun3.dts"
+include_dirs = ["device:dts"]
+
+[package]
+unixnu = "../../upstream/UniXNU"
+
+[package.defconfig]
+"ipados-27.0.1-24A446" = "gaokun3_defconfig"
+
+[payload]
+volume = "GAOKUN3ESP"
+size_mib = 192
+loader = "payload"
+title = "Gaokun3 UniXNU"
+dram_size = "0x800000000"
+kernel_args = ["-v", "boot-progress=1"]
+
+[payload.adt]
+# The first handoff uses a 256 MiB DarwinBoot window. The UEFI map contains
+# disjoint RAM banks and firmware-owned ranges, so DarwinBoot fills this table
+# with the ranges that the XNU window must exclude.
+owned_memory_size = "0x10000000"
+owned_memory_excluded_ranges = 64
+loader_inputs = true
+owned_memory_outside_ranges = 64
