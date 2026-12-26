@@ -46,18 +46,24 @@ jobs:
                 test -n "$package"
                 pkgutil --check-signature "$package" | tee "$work/kdk-signature.txt"
                 grep -Eq '1\. (Software Update|Apple Inc\.)([[:space:]]|$)' "$work/kdk-signature.txt"
-                pkgutil --expand-full "$package" "$work/kdk-expanded"
-                available_kdk=$(find "$work/kdk-expanded" -type d -name 'KDK_26.5_25F71.kdk' -print -quit)
-                test -n "$available_kdk"
+                sudo installer -pkg "$package" -target /
                 hdiutil detach "$work/kdk-mount"
                 trap - EXIT
+                available_kdk=/Library/Developer/KDKs/KDK_26.5_25F71.kdk
+                test -d "$available_kdk"
               else
                 echo 'The macOS 26.5 KDK could not be downloaded. Trying the native SDK build and recording the result.'
                 available_kdk=
               fi
             fi
             if [[ -n "$available_kdk" ]]; then
-              find "$available_kdk" -name 'libVMAPPLE.os.*.a' -print
+              vmapple_support=$(find "$available_kdk" -name 'libVMAPPLE.os.DEVELOPMENT.a' -print -quit)
+              if [[ -z "$vmapple_support" ]]; then
+                echo "The selected KDK has no libVMAPPLE.os.DEVELOPMENT.a: $available_kdk" >&2
+                find "$available_kdk" -name 'libVMAPPLE.os.*.a' -print
+                exit 1
+              fi
+              printf 'VMAPPLE support archive: %s\n' "$vmapple_support"
             fi
 
             jobs=$(sysctl -n hw.logicalcpu)
