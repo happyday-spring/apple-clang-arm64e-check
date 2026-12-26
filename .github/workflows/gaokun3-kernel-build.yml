@@ -3,7 +3,7 @@ name: Build Gaokun3 minimal XNU kernel
 on:
   workflow_dispatch:
 
-permissions: {}
+permissions: { contents: read }
 
 jobs:
   build:
