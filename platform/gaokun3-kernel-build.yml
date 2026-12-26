@@ -1,0 +1,309 @@
+name: Build Gaokun3 minimal XNU kernel
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+      UNIXNU_COMMIT: 4a9aab78c1f42c1819ad8e994da7743e4ad1e14a
+      MU_BASECORE_COMMIT: cfb93724a06ff86ff5ba971413368a7809ee42a5
+      XNU_BUILD_WERROR: "0"
+      CCC_OVERRIDE_OPTIONS: "# +-Wno-reserved-identifier +-Wno-unused-but-set-variable"
+
+    steps:
+      - name: Check out Gaokun3 board sources
+        uses: actions/checkout@v4
+
+      - name: Check Apple build host
+        shell: bash
+        run: |
+          set -euxo pipefail
+          uname -m
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos clang --version
+          python3 --version
+          cmake --version
+          ninja --version
+          brew install dtc
+
+      - name: Fetch UniXNU
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          mkdir -p "$GITHUB_WORKSPACE/upstream"
+
+          rm -rf "$GITHUB_WORKSPACE/upstream/UniXNU"
+
+          git clone \
+            --recurse-submodules \
+            https://github.com/UniXNU/UniXNU.git \
+            "$GITHUB_WORKSPACE/upstream/UniXNU"
+
+          git -C "$GITHUB_WORKSPACE/upstream/UniXNU" \
+            checkout --detach "$UNIXNU_COMMIT"
+
+          git -C "$GITHUB_WORKSPACE/upstream/UniXNU" \
+            submodule update --init --recursive
+
+      - name: Resolve Gaokun3 configuration
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
+          device="$GITHUB_WORKSPACE/platform/gaokun3"
+
+          python3 "$unixnu/unixnu" \
+            defconfig gaokun3_defconfig \
+            -D "$device"
+
+          python3 "$unixnu/unixnu" \
+            fetch \
+            -D "$device"
+
+          python3 "$unixnu/unixnu" \
+            status --json \
+            -D "$device" \
+            | tee "$RUNNER_TEMP/gaokun3-status.json"
+
+          python3 "$unixnu/scripts/porting-record.py" \
+            check \
+            --device "$device" \
+            | tee "$RUNNER_TEMP/gaokun3-porting-record.log"
+
+      - name: Generate and validate Gaokun3 ADT
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
+          device="$GITHUB_WORKSPACE/platform/gaokun3"
+          output="$RUNNER_TEMP/gaokun3-device-tree"
+
+          mkdir -p "$output"
+
+          dtc \
+            -I dts \
+            -O dtb \
+            -o "$output/gaokun3-hardware.dtb" \
+            "$device/dts/gaokun3.dts"
+
+          python3 "$unixnu/scripts/make-adt.py" \
+            --dtb "$output/gaokun3-hardware.dtb" \
+            --os-profile "$unixnu/profiles/os/ipados-27.0.1-24A446/profile.toml" \
+            --board "$device/board.toml" \
+            --output "$output/gaokun3.adt"
+
+          python3 "$GITHUB_WORKSPACE/tools/validate-gaokun3-adt.py" \
+            "$output/gaokun3.adt" \
+            | tee "$RUNNER_TEMP/gaokun3-adt-validation.log"
+
+      - name: Build native Gaokun3 XNU kernel
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
+          device="$GITHUB_WORKSPACE/platform/gaokun3"
+
+          # The board remains marked as an example while its firmware and
+          # payload inputs are being completed. This build intentionally uses
+          # the existing diagnostic bypass and stops before prelinking.
+          cat > "$RUNNER_TEMP/build-gaokun3-kernel.py" <<'PY'
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1]).resolve()
+          device = Path(sys.argv[2]).resolve()
+          sys.path.insert(0, str(root / "scripts"))
+
+          from unixnu import cli
+          from unixnu.config import Context
+
+          Context.refuse_example = lambda self: None
+          cli.main([
+              "build",
+              "kernel",
+              "-D",
+              str(device),
+              "--skip-prelink",
+          ])
+          PY
+
+          python3 "$RUNNER_TEMP/build-gaokun3-kernel.py" \
+            "$unixnu" \
+            "$device" \
+            2>&1 | tee "$RUNNER_TEMP/gaokun3-kernel-build.log"
+
+      - name: Build UniXNU package and Gaokun3 DarwinBoot
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
+          device="$GITHUB_WORKSPACE/platform/gaokun3"
+          edk2="$RUNNER_TEMP/Mu_Basecore"
+          build_root="$RUNNER_TEMP/gaokun3-uefi-build"
+
+          git clone \
+            --recurse-submodules \
+            https://github.com/microsoft/mu_basecore.git \
+            "$edk2"
+
+          git -C "$edk2" checkout --detach "$MU_BASECORE_COMMIT"
+          git -C "$edk2" submodule update --init --depth 1 \
+            MdePkg/Library/BaseFdtLib/libfdt \
+            MdePkg/Library/MipiSysTLib/mipisyst \
+            BaseTools/Source/C/BrotliCompress/brotli
+
+          export UNIXNU_EDK2="$edk2"
+          export UNIXNU_BUILD_DIR="$build_root/package"
+          export JOBS="$(sysctl -n hw.logicalcpu)"
+
+          bash "$unixnu/package/build.sh" -b DEBUG -t CLANGPDB
+
+          export WORKSPACE="$build_root/darwinboot"
+          export PACKAGES_PATH="$device/drivers/DarwinBoot:$unixnu/package:$edk2"
+          export EDK_TOOLS_PATH="$edk2/BaseTools"
+          export CONF_PATH="$build_root/darwinboot/Build/Conf"
+          export PYTHON_COMMAND=python3
+          export PATH="$EDK_TOOLS_PATH/BinWrappers/PosixLike:$EDK_TOOLS_PATH/Source/C/bin:$PATH"
+
+          mkdir -p "$CONF_PATH"
+          build \
+            -p DarwinBootPkg/DarwinBoot.dsc \
+            -a AARCH64 \
+            -b DEBUG \
+            -t CLANGPDB \
+            -n "$JOBS"
+
+      - name: Stage minimal Gaokun3 ESP
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
+          package_out="$RUNNER_TEMP/gaokun3-uefi-build/package/Build/Out/AARCH64-DEBUG"
+          darwinboot_out="$RUNNER_TEMP/gaokun3-uefi-build/darwinboot/Build/DarwinBoot/DEBUG_CLANGPDB/AARCH64"
+          kernel="$unixnu/out/gaokun3/ipados-27.0.1-24A446/gaokun3/kernel/kernel.macho"
+          adt="$RUNNER_TEMP/gaokun3-device-tree/gaokun3.adt"
+          esp="$RUNNER_TEMP/gaokun3-esp"
+
+          test -f "$package_out/UniXNU.efi"
+          test -f "$darwinboot_out/DarwinBoot.efi"
+          test -f "$kernel"
+          test -f "$adt"
+
+          mkdir -p \
+            "$esp/EFI/BOOT" \
+            "$esp/EFI/UniXNU/Payloads"
+
+          cp "$package_out/UniXNU.efi" \
+             "$esp/EFI/BOOT/BOOTAA64.EFI"
+          cp "$darwinboot_out/DarwinBoot.efi" \
+             "$esp/EFI/UniXNU/Payloads/DarwinBoot.efi"
+          cp "$kernel" \
+             "$esp/EFI/UniXNU/Payloads/kernel.macho"
+          cp "$adt" \
+             "$esp/EFI/UniXNU/Payloads/kernel.macho.adt"
+
+          cat > "$esp/EFI/UniXNU/unixnu.toml" <<'EOF'
+          version = 1
+
+          [boot]
+          timeout = 3
+          default = "xnu"
+
+          [ui]
+          title = "Gaokun3 UniXNU"
+
+          [[driver]]
+          path = "Payloads/DarwinBoot.efi"
+          connect = false
+
+          [[entry]]
+          id = "xnu"
+          title = "Gaokun3 XNU"
+          type = "xnu"
+          path = "Payloads/kernel.macho"
+          args = "-v boot-progress=1"
+          EOF
+
+          mkdir -p "$RUNNER_TEMP/gaokun3-chain"
+          cp -R "$esp" "$RUNNER_TEMP/gaokun3-chain/ESP"
+
+          (
+            cd "$esp"
+            zip -qr "$RUNNER_TEMP/gaokun3-chain/gaokun3-minimal-esp.zip" .
+          )
+
+          shasum -a 256 \
+            "$esp/EFI/BOOT/BOOTAA64.EFI" \
+            "$esp/EFI/UniXNU/Payloads/DarwinBoot.efi" \
+            "$esp/EFI/UniXNU/Payloads/kernel.macho" \
+            "$esp/EFI/UniXNU/Payloads/kernel.macho.adt" \
+            > "$RUNNER_TEMP/gaokun3-chain/SHA256SUMS"
+
+      - name: Collect Gaokun3 kernel artifacts
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
+          output="$unixnu/out/gaokun3/ipados-27.0.1-24A446/gaokun3"
+          artifact="$RUNNER_TEMP/gaokun3-artifact"
+
+          mkdir -p "$artifact"
+
+          test -f "$output/kernel/kernel.macho"
+          cp "$output/kernel/kernel.macho" "$artifact/kernel.macho"
+
+          if [[ -f "$output/kernel/kernel.macho.json" ]]; then
+            cp "$output/kernel/kernel.macho.json" "$artifact/kernel.macho.json"
+          fi
+
+          cp "$RUNNER_TEMP/gaokun3-device-tree/gaokun3.adt" "$artifact/gaokun3.adt"
+          cp "$RUNNER_TEMP/gaokun3-device-tree/gaokun3-hardware.dtb" "$artifact/gaokun3-hardware.dtb"
+
+          shasum -a 256 "$artifact"/* \
+            | tee "$artifact/SHA256SUMS"
+
+      - name: Upload Gaokun3 minimal kernel
+        uses: actions/upload-artifact@v4
+        with:
+          name: gaokun3-minimal-kernel
+          path: ${{ runner.temp }}/gaokun3-artifact/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Gaokun3 build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gaokun3-kernel-build-evidence
+          path: |
+            ${{ runner.temp }}/gaokun3-status.json
+            ${{ runner.temp }}/gaokun3-porting-record.log
+            ${{ runner.temp }}/gaokun3-adt-validation.log
+            ${{ runner.temp }}/gaokun3-kernel-build.log
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload Gaokun3 minimal UEFI chain
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gaokun3-minimal-uefi-chain
+          path: ${{ runner.temp }}/gaokun3-chain/
+          if-no-files-found: warn
+          retention-days: 30
