@@ -289,7 +289,26 @@ jobs:
 
           shasum -a 256 "$artifact"/* \
             | tee "$artifact/SHA256SUMS"
+      - name: Diagnose ARM64e link symbols
+        if: always()
+        shell: bash
+        run: |
+          pattern='arm64_platform_idle_enter_hook|arm64_platform_idle_resume_hook|arm64_platform_sleep_hook|native_external_display_active|native_legacy_panel_off|sheng_sched_has_active_gpu_render|sheng_system_sleeping'
 
+          if [[ ! -d upstream/UniXNU/out/gaokun3 ]]; then
+            echo "Gaokun3 build output directory not found"
+            exit 0
+          fi
+
+          find upstream/UniXNU/out/gaokun3 -type f \
+            \( -name '*.o' -o -name '*.a' \) -print0 |
+          while IFS= read -r -d '' file; do
+            matches="$(xcrun nm -m "$file" 2>/dev/null | grep -E "$pattern" || true)"
+            if [[ -n "$matches" ]]; then
+              printf '\n== %s ==\n%s\n' "$file" "$matches"
+            fi
+          done
+          
       - name: Upload Gaokun3 minimal kernel
         uses: actions/upload-artifact@v4
         with:
