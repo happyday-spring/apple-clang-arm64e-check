@@ -208,6 +208,7 @@ jobs:
             RC_DARWIN_KERNEL_VERSION=25.5.0
             RC_ProjectSourceVersion=12377.121.6
             BUILD_LTO=0
+            BUILD_WERROR=0
             DO_CTFMERGE=0
             "MAKEJOBS=-j$jobs"
             "OBJROOT=$PWD/obj"
