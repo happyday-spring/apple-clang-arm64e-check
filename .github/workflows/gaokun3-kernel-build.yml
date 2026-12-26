@@ -120,6 +120,19 @@ jobs:
             "$output/gaokun3.adt" \
             | tee "$RUNNER_TEMP/gaokun3-adt-validation.log"
 
+      - name: Inspect weak-import linker policy
+        shell: bash
+        run: |
+          grep -R -n \
+            --include='*.sh' \
+            --include='*.mk' \
+            --include='Makefile*' \
+            --include='*.patch' \
+            --include='*.yml' \
+            --include='*.yaml' \
+            -- 'no_weak_imports' \
+            .github tools upstream/UniXNU 2>/dev/null || true
+          
       - name: Build native Gaokun3 XNU kernel
         shell: bash
         run: |
