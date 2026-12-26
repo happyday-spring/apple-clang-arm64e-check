@@ -1,0 +1,151 @@
+name: Build XNU 12377.121.6 VMAPPLE
+on: workflow_dispatch
+permissions: {}
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    steps:
+      - name: Build public XNU for DEVELOPMENT ARM64 VMAPPLE
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/xnu-evidence" "$RUNNER_TEMP/xnu-work"
+          (
+            set -euxo pipefail
+            fetch_source() {
+              local project=$1 revision=$2
+              mkdir -p "$project"
+              curl -fLsS --retry 2 "https://codeload.github.com/apple-oss-distributions/$project/tar.gz/$revision" |
+                tar -xz -C "$project" --strip-components=1
+            }
+
+            cd "$RUNNER_TEMP/xnu-work"
+            uname -m
+            sw_vers
+            xcodebuild -version
+            xcrun --sdk macosx clang --version
+            test "$(xcrun --sdk macosx --show-sdk-version)" = 26.5
+            sdk=$(xcrun --sdk macosx --show-sdk-path)
+            work=$PWD
+            fetch_source xnu ac9718fb1af618d5ce8678d0dc6e8a58f252216f
+            fetch_source AvailabilityVersions 149b1777f3e8c2133042d8e188f72e3adf6a7110
+            fetch_source libplatform b7ed7cf5cf7dd12b98672435db2225a860f199d8
+            fetch_source libdispatch 701f4d1a24ae9c6863901bbbb22624b7d1b87321
+
+            available_kdk=/Library/Developer/KDKs/KDK_26.5_25F71.kdk
+            if [[ ! -d "$available_kdk" ]]; then
+              asset=Kernel_Debug_Kit_26.5_build_25F71.dmg
+              archive="https://github.com/dortania/KdkSupportPkg/releases/download/25F71/$asset"
+              if curl -fLsS --retry 2 --max-time 180 -o "$asset" "$archive"; then
+                mkdir "$work/kdk-mount"
+                hdiutil attach -nobrowse -readonly -mountpoint "$work/kdk-mount" "$asset"
+                trap 'hdiutil detach "$work/kdk-mount"' EXIT
+                package=$(find "$work/kdk-mount" -maxdepth 2 -name '*.pkg' -print -quit)
+                test -n "$package"
+                pkgutil --check-signature "$package" | tee "$work/kdk-signature.txt"
+                grep -Eq '1\. (Software Update|Apple Inc\.)([[:space:]]|$)' "$work/kdk-signature.txt"
+                pkgutil --expand-full "$package" "$work/kdk-expanded"
+                available_kdk=$(find "$work/kdk-expanded" -type d -name 'KDK_26.5_25F71.kdk' -print -quit)
+                test -n "$available_kdk"
+                hdiutil detach "$work/kdk-mount"
+                trap - EXIT
+              else
+                echo 'The macOS 26.5 KDK could not be downloaded. Trying the native SDK build and recording the result.'
+                available_kdk=
+              fi
+            fi
+            if [[ -n "$available_kdk" ]]; then
+              find "$available_kdk" -name 'libVMAPPLE.os.*.a' -print
+            fi
+
+            jobs=$(sysctl -n hw.logicalcpu)
+            make -C AvailabilityVersions install -j"$jobs" OBJROOT="$work/availability-obj" \
+              SYMROOT="$work/availability-obj" DSTROOT="$work/availability-sdk" \
+              CMAKE="$(command -v cmake)" NINJA="$(command -v ninja)"
+            sudo ditto "$work/availability-sdk" "$sdk"
+            private="$sdk/System/Library/Frameworks/Kernel.framework/Versions/A/PrivateHeaders"
+            sudo mkdir -p "$private/AppleFeatures" "$private/platform" \
+              "$sdk/usr/local/include/kernel" "$sdk/usr/local/include/iBoot"
+            sudo ditto "$work/libplatform/include" "$sdk/usr/local/include"
+            sudo ditto "$work/libplatform/private" "$sdk/usr/local/include"
+            sudo ditto "$work/libplatform/private/platform" "$private/platform"
+
+            args=(SDKROOT=macosx 'TARGET_CONFIGS=DEVELOPMENT ARM64 VMAPPLE'
+                  RC_DARWIN_KERNEL_VERSION=25.5.0 RC_ProjectSourceVersion=12377.121.6
+                  BUILD_LTO=0 DO_CTFMERGE=0 "MAKEJOBS=-j$jobs"
+                  "OBJROOT=$work/obj" "SYMROOT=$work/sym")
+            if [[ -n "$available_kdk" ]]; then
+              args+=("KDKROOT=$available_kdk")
+            fi
+            make -C xnu installhdrs "${args[@]}" DSTROOT="$work/headers"
+            sudo ditto "$work/headers" "$sdk"
+            xcodebuild install -project libdispatch/libdispatch.xcodeproj -sdk macosx \
+              -target libfirehose_kernel -configuration Release -jobs "$jobs" \
+              ARCHS=arm64e VALID_ARCHS=arm64e PRODUCT_NAME=firehose_kernel \
+              ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO DSTROOT="$work/firehose"
+            sudo ditto "$work/firehose/usr/local" "$sdk/usr/local"
+            make -C xnu build "${args[@]}" DSTROOT="$work/dst"
+          ) 2>&1 | tee "$RUNNER_TEMP/xnu-evidence/build.log"
+      - name: Verify the linked Mach-O
+        id: verify
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/xnu-evidence"
+          python3 - <<'PY' 2>&1 | tee "$RUNNER_TEMP/xnu-evidence/macho-verification.log"
+          import hashlib
+          import os
+          from pathlib import Path
+          import shutil
+          import struct
+          import subprocess
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          target = temp / "xnu-work/obj/DEVELOPMENT_ARM64_VMAPPLE"
+          names = [f"{base}.{kind}.vmapple{suffix}"
+                   for suffix in ("", ".unstripped", ".unstripped.noctf")
+                   for base in ("mach", "kernel")
+                   for kind in ("development",)]
+          for name in names:
+              source = target / name
+              if not source.is_file():
+                  continue
+              binary = source.read_bytes()
+              if len(binary) < 32:
+                  print(f"Invalid Mach-O: {source} is too small")
+                  continue
+              magic, cpu, subtype, file_type = struct.unpack_from("<4I", binary)
+              if (magic, cpu, subtype & 0x00FFFFFF, file_type) != (0xFEEDFACF, 0x0100000C, 2, 2):
+                  print(f"Not a thin ARM64e MH_EXECUTE: {source}")
+                  continue
+              print(f"Verified ARM64e MH_EXECUTE: {source} ({len(binary)} bytes)", flush=True)
+              print(f"SHA-256: {hashlib.sha256(binary).hexdigest()}", flush=True)
+              subprocess.run(["xcrun", "otool", "-hv", str(source)], check=True)
+              output = temp / "xnu-artifact"
+              output.mkdir(exist_ok=True)
+              shutil.copy2(source, output / "kernel.macho")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as outputs:
+                  outputs.write("macho=true\n")
+              break
+          else:
+              print("No ARM64e VMAPPLE Mach-O executable was generated.")
+              raise SystemExit(1)
+          PY
+      - name: Save complete build and verification logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: xnu-vmapple-build-logs
+          path: ${{ runner.temp }}/xnu-evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save the verified ARM64e kernel
+        if: always() && steps.verify.outputs.macho == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: xnu-12377.121.6-vmapple-arm64e
+          path: ${{ runner.temp }}/xnu-artifact/kernel.macho
+          if-no-files-found: error
+          retention-days: 30
