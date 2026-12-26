@@ -170,6 +170,30 @@ jobs:
             "$device" \
             2>&1 | tee "$RUNNER_TEMP/gaokun3-kernel-build.log"
 
+      - name: Locate ArmCpu weak imports
+        if: always()
+        shell: bash
+        run: |
+          set +e
+
+          echo "=== ArmCpu declarations ==="
+          git -C upstream/UniXNU/drivers/ArmCpu grep -n -E \
+            'arm64_platform_idle_enter_hook|arm64_platform_idle_resume_hook|arm64_platform_sleep_hook|native_external_display_active|native_legacy_panel_off|sheng_sched_has_active_gpu_render|sheng_system_sleeping' || true
+
+          echo "=== Sheng archive ==="
+          find upstream/UniXNU/out/gaokun3 \
+            -type f -name 'libShengPlatformPower.a' -print
+
+          echo "=== linker policy ==="
+          grep -R -n -E \
+            --include='*.log' \
+            --include='*.filelist' \
+            --include='*.mk' \
+            --include='Makefile*' \
+            -- 'no_weak_imports|-undefined|weak_import' \
+            upstream/UniXNU/out/gaokun3 \
+            upstream/UniXNU/.cache 2>/dev/null || true
+          
       - name: Build UniXNU package and Gaokun3 DarwinBoot
         shell: bash
         run: |
