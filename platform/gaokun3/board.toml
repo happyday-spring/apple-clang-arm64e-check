@@ -30,6 +30,7 @@ patch_series = [
 archives = [
   "build-corecrypto-14.py",
   "build-corecrypto-14.py --namespace",
+  "build-libpthread-kernel.py",
 ]
 
 [device_tree]
