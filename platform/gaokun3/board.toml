@@ -27,6 +27,10 @@ patch_series = [
   "soc:patches/xnu-12377/series",
   "os:patches/xnu/series",
 ]
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+]
 
 [device_tree]
 source = "device:dts/gaokun3.dts"
