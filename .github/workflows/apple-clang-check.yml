@@ -1,0 +1,24 @@
+name: Apple Clang ARM64e check
+on: workflow_dispatch
+permissions: {}
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 5
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    steps:
+      - name: Print compiler and SDK versions
+        run: |
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          xcrun --sdk macosx clang --version
+      - name: Compile the three-argument control
+        run: |
+          printf '%s\n' 'void * __ptrauth(2, 1, 0) value;' |
+            xcrun --sdk macosx clang -target arm64e-apple-macos26.5 -mkernel -x c -fsyntax-only -
+      - name: Check the option required by XNU
+        run: |
+          printf '%s\n' 'void * __ptrauth(2, 1, 0, "authenticates-null-values") value;' |
+            xcrun --sdk macosx clang -target arm64e-apple-macos26.5 -mkernel -x c -fsyntax-only -
+          echo 'Accepted: __ptrauth with authenticates-null-values'
