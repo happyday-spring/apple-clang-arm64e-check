@@ -55,6 +55,10 @@ jobs:
           git -C "$GITHUB_WORKSPACE/upstream/UniXNU" \
             submodule update --init --recursive
 
+      - name: Pin ARM driver revisions
+        run: |
+          git -C upstream/UniXNU/drivers/ArmCpu checkout --detach 42c850d574d20ad2f4e0eda483b2238875b57111
+          git -C upstream/UniXNU/drivers/ArmDTPlatform checkout --detach e8bd8d5de395c6cbc00d762c1bef57dbd15a448d
       - name: Resolve Gaokun3 configuration
         shell: bash
         run: |
