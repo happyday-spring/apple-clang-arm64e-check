@@ -1,0 +1,4 @@
+# iPadOS 27.0.1 uses the arm64e profile. SC8280XP references use 16 KiB CPU pages.
+# Verify PAC and TGran16 on every enabled core before target boot.
+CONFIG_XNU_ARM64_16K_PAGES=y
+CONFIG_XNU_NATIVE_CS_HASH_CACHE=n

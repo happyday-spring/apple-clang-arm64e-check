@@ -1,0 +1,11 @@
+schema_version = 2
+
+[soc]
+name = "sc8280xp"
+description = "Qualcomm Snapdragon 8cx Gen 3 / SC8280XP bring-up inputs"
+source_repository = "https://github.com/gaokun3/linux"
+source_revision = "d26cabbd50f5e0830cbf9a6bb3ea6154d2fcc085"
+
+[components]
+include = ["ArmCpu", "ArmDTPlatform"]
+

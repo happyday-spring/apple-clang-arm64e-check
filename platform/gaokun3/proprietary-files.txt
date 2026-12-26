@@ -1,0 +1,2 @@
+# Required firmware inputs: relative path | source | SHA-256 | consumer
+# Populate from the target firmware package and verified device inventory.
