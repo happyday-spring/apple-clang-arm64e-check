@@ -192,6 +192,15 @@ jobs:
           export UNIXNU_BUILD_DIR="$build_root/package"
           export JOBS="$(sysctl -n hw.logicalcpu)"
 
+          # EDK2's CLANGDWARF definitions invoke llvm-ar by name. On the
+          # macOS runner it is inside the selected Xcode toolchain, not on the
+          # default PATH used by the shell.
+          llvm_bin="$(dirname "$(xcrun --find llvm-ar)")"
+          test -x "$llvm_bin/llvm-ar"
+          export PATH="$llvm_bin:$PATH"
+          command -v llvm-ar
+          llvm-ar --version | head -n 1
+
           # CLANGPDB expects the Windows-style llvm-lib tool, which is not
           # shipped by the macOS runner. CLANGDWARF uses the native LLVM
           # archiver available on Xcode/macOS.
