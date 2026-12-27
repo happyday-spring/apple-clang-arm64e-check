@@ -1,7 +1,16 @@
-name: Build Gaokun3 minimal XNU kernel
+name: Build Gaokun3 XNU kernel
 
 on:
   workflow_dispatch:
+    inputs:
+      build_mode:
+        description: "Kernel mode: minimal for bring-up or prelinked for the next desktop phase"
+        required: true
+        type: choice
+        options:
+          - minimal
+          - prelinked
+        default: minimal
 
 permissions:
   contents: read
@@ -17,6 +26,7 @@ jobs:
       MU_BASECORE_COMMIT: cfb93724a06ff86ff5ba971413368a7809ee42a5
       XNU_BUILD_WERROR: "0"
       CCC_OVERRIDE_OPTIONS: "# +-Wno-reserved-identifier +-Wno-unused-but-set-variable"
+      GAKUN3_BUILD_MODE: ${{ inputs.build_mode || 'minimal' }}
 
     steps:
       - name: Check out Gaokun3 board sources
@@ -146,10 +156,11 @@ jobs:
           export JOBS=1
 
           # The board remains marked as an example while its firmware and
-          # payload inputs are being completed. This build keeps the native
-          # kernel and skips prelinking so the source-level boot fix can be
-          # tested directly.
+          # payload inputs are being completed. The default minimal mode keeps
+          # the native kernel and skips prelinking for source-level bring-up;
+          # prelinked mode is available for the next desktop phase.
           cat > "$RUNNER_TEMP/build-gaokun3-kernel.py" <<'PY'
+          import os
           import sys
           from pathlib import Path
 
@@ -157,17 +168,23 @@ jobs:
           device = Path(sys.argv[2]).resolve()
           sys.path.insert(0, str(root / "scripts"))
 
+          mode = os.environ.get("GAKUN3_BUILD_MODE", "minimal").strip().lower()
+          if mode not in ("minimal", "prelinked"):
+              raise SystemExit(f"unsupported GAKUN3_BUILD_MODE: {mode}")
+
           from unixnu import cli
           from unixnu.config import Context
 
           Context.refuse_example = lambda self: None
-          cli.main([
+          arguments = [
               "build",
               "kernel",
               "-D",
               str(device),
-              "--skip-prelink",
-          ])
+          ]
+          if mode == "minimal":
+              arguments.append("--skip-prelink")
+          cli.main(arguments)
           PY
 
           python3 "$RUNNER_TEMP/build-gaokun3-kernel.py" \
@@ -271,7 +288,7 @@ jobs:
             -t CLANGDWARF \
             -n "$JOBS" 2>&1 | tee "$RUNNER_TEMP/gaokun3-darwinboot-build.log"
 
-      - name: Stage minimal Gaokun3 ESP
+      - name: Stage Gaokun3 ESP
         shell: bash
         run: |
           set -euxo pipefail
@@ -282,6 +299,7 @@ jobs:
           kernel="$unixnu/out/gaokun3/ipados-17.7.11-21H461/gaokun3/kernel/kernel.macho"
           adt="$RUNNER_TEMP/gaokun3-device-tree/gaokun3.adt"
           esp="$RUNNER_TEMP/gaokun3-esp"
+          chain_zip="$RUNNER_TEMP/gaokun3-chain/gaokun3-${GAKUN3_BUILD_MODE}-esp.zip"
 
           test -f "$package_out/UniXNU.efi"
           test -f "$darwinboot_out/DarwinBoot.efi"
@@ -328,7 +346,7 @@ jobs:
 
           (
             cd "$esp"
-            zip -qr "$RUNNER_TEMP/gaokun3-chain/gaokun3-minimal-esp.zip" .
+            zip -qr "$chain_zip" .
           )
 
           shasum -a 256 \
@@ -362,10 +380,10 @@ jobs:
           shasum -a 256 "$artifact"/* \
             | tee "$artifact/SHA256SUMS"
 
-      - name: Upload Gaokun3 minimal kernel
+      - name: Upload Gaokun3 kernel
         uses: actions/upload-artifact@v4
         with:
-          name: gaokun3-minimal-kernel
+          name: gaokun3-${{ inputs.build_mode || 'minimal' }}-kernel
           path: ${{ runner.temp }}/gaokun3-artifact/
           if-no-files-found: error
           retention-days: 30
@@ -386,11 +404,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Upload Gaokun3 minimal UEFI chain
+      - name: Upload Gaokun3 UEFI chain
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gaokun3-minimal-uefi-chain
+          name: gaokun3-${{ inputs.build_mode || 'minimal' }}-uefi-chain
           path: ${{ runner.temp }}/gaokun3-chain/
           if-no-files-found: warn
           retention-days: 30
