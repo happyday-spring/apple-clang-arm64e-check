@@ -18,7 +18,7 @@ page_size = 16384
 [components]
 # These are enough for the first kernel and ADT bring-up. Board peripherals
 # remain unselected until their XNU interfaces are reviewed.
-include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "DarwinBoot"]
+include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot"]
 
 [kernel]
 defconfig = "gaokun3_defconfig"
