@@ -192,7 +192,10 @@ jobs:
           export UNIXNU_BUILD_DIR="$build_root/package"
           export JOBS="$(sysctl -n hw.logicalcpu)"
 
-          bash "$unixnu/package/build.sh" -b DEBUG -t CLANGPDB
+          # CLANGPDB expects the Windows-style llvm-lib tool, which is not
+          # shipped by the macOS runner. CLANGDWARF uses the native LLVM
+          # archiver available on Xcode/macOS.
+          bash "$unixnu/package/build.sh" -b DEBUG -t CLANGDWARF
 
           export WORKSPACE="$build_root/darwinboot"
           export PACKAGES_PATH="$device/drivers/DarwinBoot:$unixnu/package:$edk2"
@@ -206,7 +209,7 @@ jobs:
             -p DarwinBootPkg/DarwinBoot.dsc \
             -a AARCH64 \
             -b DEBUG \
-            -t CLANGPDB \
+            -t CLANGDWARF \
             -n "$JOBS"
 
       - name: Stage minimal Gaokun3 ESP
@@ -216,7 +219,7 @@ jobs:
 
           unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
           package_out="$RUNNER_TEMP/gaokun3-uefi-build/package/Build/Out/AARCH64-DEBUG"
-          darwinboot_out="$RUNNER_TEMP/gaokun3-uefi-build/darwinboot/Build/DarwinBoot/DEBUG_CLANGPDB/AARCH64"
+          darwinboot_out="$RUNNER_TEMP/gaokun3-uefi-build/darwinboot/Build/DarwinBoot/DEBUG_CLANGDWARF/AARCH64"
           kernel="$unixnu/out/gaokun3/ipados-17.7.11-21H461/gaokun3/kernel/kernel.macho"
           adt="$RUNNER_TEMP/gaokun3-device-tree/gaokun3.adt"
           esp="$RUNNER_TEMP/gaokun3-esp"
