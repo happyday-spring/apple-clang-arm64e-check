@@ -230,17 +230,21 @@ jobs:
           export WORKSPACE="$build_root/darwinboot"
           export PACKAGES_PATH="$device/drivers/DarwinBoot:$unixnu/package:$edk2"
           export EDK_TOOLS_PATH="$edk2/BaseTools"
-          export CONF_PATH="$build_root/darwinboot/Build/Conf"
           export PYTHON_COMMAND=python3
           export PATH="$EDK_TOOLS_PATH/BinWrappers/PosixLike:$EDK_TOOLS_PATH/Source/C/bin:$PATH"
 
+          # Seed a separate EDK2 configuration directory; build.sh initialized`n          # the UniXNU package tree at a different path.`n          export CONF_PATH="$WORKSPACE/Conf"
           mkdir -p "$CONF_PATH"
+          for config in target tools_def build_rule; do
+            cp "$EDK_TOOLS_PATH/Conf/$config.template" "$CONF_PATH/$config.txt"
+          done
+          test -s "$CONF_PATH/tools_def.txt"
           build \
             -p DarwinBootPkg/DarwinBoot.dsc \
             -a AARCH64 \
             -b DEBUG \
             -t CLANGDWARF \
-            -n "$JOBS"
+            -n "$JOBS" 2>&1 | tee "$RUNNER_TEMP/gaokun3-darwinboot-build.log"
 
       - name: Stage minimal Gaokun3 ESP
         shell: bash
@@ -351,6 +355,7 @@ jobs:
             ${{ runner.temp }}/gaokun3-porting-record.log
             ${{ runner.temp }}/gaokun3-adt-validation.log
             ${{ runner.temp }}/gaokun3-kernel-build.log
+            ${{ runner.temp }}/gaokun3-darwinboot-build.log
           if-no-files-found: warn
           retention-days: 30
 
