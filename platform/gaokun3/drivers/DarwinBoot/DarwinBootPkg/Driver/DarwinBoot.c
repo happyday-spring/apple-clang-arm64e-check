@@ -24,7 +24,9 @@
 #include "AdtTimebase.h"
 
 #define WINDOW_SIZE  SIZE_256MB
-#define BLOCK_SIZE   SIZE_2MB
+// Align the physical kernel load base to 32 MiB (ARM_TT_L2_SIZE for 16 KiB pages,
+// a multiple of 2 MiB for 4 KiB pages) so TTBR1 L2 block mappings match gVirtBase.
+#define BLOCK_SIZE   SIZE_32MB
 // The largest kernel file read: the default window. A macOS kernel collection is about 137 MiB; the window check
 // below still bounds the kernel with everything placed after it.
 #define KERNEL_LIMIT SIZE_256MB
@@ -81,7 +83,51 @@ ReadBootVideo (UINT64 Video[6])
   }
   if (Status == EFI_NOT_FOUND) { return EFI_SUCCESS; }
   if (EFI_ERROR (Status)) { return Status; }
+  if ((Gop->Mode != NULL) && (Gop->Mode->Info != NULL) &&
+      (Gop->Mode->SizeOfInfo >= sizeof (*Gop->Mode->Info)) &&
+      (Gop->Mode->FrameBufferBase == 0)) {
+    Print (L"DARWINBOOT: GOP linear framebuffer unavailable (base 0); continuing headless\n");
+    return EFI_SUCCESS;
+  }
   return DarwinBootVideoFromGop (Gop, Video);
+}
+
+STATIC
+VOID
+PaintHandoffMarker (VOID)
+{
+  EFI_GRAPHICS_OUTPUT_PROTOCOL      *Gop;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL     Green;
+  EFI_STATUS                        Status;
+
+  Status = EFI_NOT_FOUND;
+  if (gST->ConsoleOutHandle != NULL) {
+    Status = gBS->HandleProtocol (gST->ConsoleOutHandle, &gEfiGraphicsOutputProtocolGuid, (VOID **)&Gop);
+  }
+  if (EFI_ERROR (Status)) {
+    Status = gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid, NULL, (VOID **)&Gop);
+  }
+  if (EFI_ERROR (Status) || (Gop->Mode == NULL) || (Gop->Mode->Info == NULL) ||
+      (Gop->Mode->Info->HorizontalResolution < 144) || (Gop->Mode->Info->VerticalResolution < 72)) {
+    return;
+  }
+
+  Green.Blue = 0;
+  Green.Green = 0xFF;
+  Green.Red = 0;
+  Green.Reserved = 0;
+  Gop->Blt (
+         Gop,
+         &Green,
+         EfiBltVideoFill,
+         0,
+         0,
+         Gop->Mode->Info->HorizontalResolution - 120,
+         Gop->Mode->Info->VerticalResolution - 48,
+         24,
+         24,
+         0
+         );
 }
 
 STATIC
@@ -473,12 +519,12 @@ GetMap (EFI_MEMORY_DESCRIPTOR **Map, UINTN *Capacity, UINTN *Size, UINTN *Key, U
   UINT32     Version;
   UINTN      Attempt;
 
-  for (Attempt = 0; Attempt < 3; Attempt++) {
+  for (Attempt = 0; Attempt < 16; Attempt++) {
     *Size = *Capacity;
     Status = gBS->GetMemoryMap (Size, *Map, Key, Stride, &Version);
     if (Status != EFI_BUFFER_TOO_SMALL) { return Status; }
     if (*Map != NULL) { FreePool (*Map); }
-    *Capacity = *Size + 48 * sizeof (EFI_MEMORY_DESCRIPTOR);
+    *Capacity = *Size + 256 * sizeof (EFI_MEMORY_DESCRIPTOR);
     *Map = AllocatePool (*Capacity);
     if (*Map == NULL) { return EFI_OUT_OF_RESOURCES; }
   }
@@ -1453,6 +1499,7 @@ Boot (
       if (Attempt == 0) { Status = EFI_LOAD_ERROR; goto Fail; }
       CpuDeadLoop ();
     }
+    if (Video[0] == 0) { PaintHandoffMarker (); }
     Status = gBS->ExitBootServices (mImage, Key);
     if (!EFI_ERROR (Status)) {
       if (Excluded == NULL) {
