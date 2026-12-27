@@ -1,0 +1,31 @@
+diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
+--- a/osfmk/arm64/cpu.c
++++ b/osfmk/arm64/cpu.c
+@@ -92,6 +92,27 @@
+ #if APPLEVIRTUALPLATFORM
+ extern void __attribute__((noreturn)) arm64_prepare_for_sleep(boolean_t deep_sleep, unsigned int cpu, uint64_t entry_pa);
+ #else
+ extern void __attribute__((noreturn)) arm64_prepare_for_sleep(boolean_t deep_sleep);
+ #endif
++
++/*
++ * Gaokun3: provide the optional platform hooks and state symbols consumed by
++ * the generic ArmCpu driver.  iPadOS 17 has no board power/display provider
++ * selected yet, so the hooks remain NULL and the state values remain zero.
++ * Defining them here keeps the optional driver ABI linkable without enabling
++ * any sleep, panel, external-display, or GPU policy.
++ */
++void (*arm64_platform_sleep_hook)(boolean_t boot_cpu) = NULL;
++boolean_t (*arm64_platform_idle_enter_hook)(cpu_id_t cpu_id, boolean_t no_local_timer,
++    boolean_t (*migrate_local_timers)(void)) = NULL;
++void (*arm64_platform_idle_resume_hook)(cpu_id_t cpu_id) = NULL;
++volatile uint32_t native_external_display_active = 0;
++volatile uint32_t native_legacy_panel_off = 0;
++volatile uint32_t sheng_system_sleeping = 0;
++boolean_t
++sheng_sched_has_active_gpu_render(void)
++{
++	return FALSE;
++}
++
+ extern void arm64_force_wfi_clock_gate(void);
