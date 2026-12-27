@@ -167,7 +167,7 @@ case "$OS_EFFECTIVE" in
   17|ipados-17|ipados-17.7.11-21H461)
     OS_ARG="17"
     OS_PROFILE="ipados-17.7.11-21H461"
-    DEFAULT_PAGE_SIZE="4k"
+    DEFAULT_PAGE_SIZE="$BOARD_PAGE_SIZE"
     ;;
   *)
     OS_ARG="$OS_EFFECTIVE"
