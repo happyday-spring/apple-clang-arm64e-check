@@ -34,11 +34,13 @@ jobs:
           python3 --version
           cmake --version
           ninja --version
-          brew install dtc llvm
+          brew install dtc llvm lld
           llvm_prefix="$(brew --prefix llvm)"
-          for tool in clang clang++ llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-objdump llvm-readobj ld.lld; do
+          lld_prefix="$(brew --prefix lld)"
+          for tool in clang clang++ llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-objdump llvm-readobj; do
             test -x "$llvm_prefix/bin/$tool"
           done
+          test -x "$lld_prefix/bin/ld.lld"
           "$llvm_prefix/bin/clang" --version | head -n 1
 
       - name: Fetch UniXNU
@@ -201,13 +203,15 @@ jobs:
           # -fuse-ld=lld. Use the Homebrew LLVM compiler and LLD together for
           # this UEFI build; XNU above still uses Xcode's Apple Clang.
           homebrew_llvm="$(brew --prefix llvm)"
+          homebrew_lld="$(brew --prefix lld)"
           llvm_bin="$RUNNER_TEMP/llvm-bin"
           mkdir -p "$llvm_bin"
-          for tool in clang clang++ llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-objdump llvm-readobj ld.lld; do
+          for tool in clang clang++ llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-objdump llvm-readobj; do
             if [[ -x "$homebrew_llvm/bin/$tool" ]]; then
               ln -sf "$homebrew_llvm/bin/$tool" "$llvm_bin/$tool"
             fi
           done
+          ln -sf "$homebrew_lld/bin/ld.lld" "$llvm_bin/ld.lld"
           test -x "$llvm_bin/clang"
           test -x "$llvm_bin/clang++"
           test -x "$llvm_bin/llvm-ar"
