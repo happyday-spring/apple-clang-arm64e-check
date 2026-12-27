@@ -6,8 +6,8 @@
  * arch/arm64/boot/dts/qcom/sc8280xp.dtsi.
  *
  * The upstream memory node leaves its size for bootloader fixup and does not
- * declare /cpus/timebase-frequency. The zero DRAM size cannot satisfy XNU
- * 12377.121.6, which consumes actual DRAM bounds. The zero timebase remains a
+ * declare /cpus/timebase-frequency. The zero DRAM size cannot satisfy the
+ * pinned iPadOS XNU kernel, which consumes actual DRAM bounds. The zero timebase remains a
  * converter sentinel. The device-owned DarwinBoot override patches the ADT
  * handoff from CNTFRQ_EL0. Its synthetic host test and EDK II build are pending.
  * Runtime DRAM bounds and target timer verification are still required before
