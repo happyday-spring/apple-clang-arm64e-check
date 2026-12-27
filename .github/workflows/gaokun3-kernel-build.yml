@@ -199,10 +199,12 @@ jobs:
         run: |
           set -euxo pipefail
           exec > >(tee "$RUNNER_TEMP/gaokun3-uefi-build.log") 2>&1
-          brew install llvm
+          brew install llvm lld
           export CLANGDWARF_BIN="$(brew --prefix llvm)/bin/"
-          export PATH="${CLANGDWARF_BIN}:$PATH"
+          export PATH="$(brew --prefix lld)/bin:$(brew --prefix llvm)/bin:$PATH"
           command -v clang
+          command -v ld.lld
+          ld.lld --version
           command -v llvm-ar
           command -v llvm-lib
 
