@@ -133,6 +133,11 @@ jobs:
           unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
           device="$GITHUB_WORKSPACE/platform/gaokun3"
 
+          # XNU 10063's installhdrs stage can hide the failing header command
+          # behind parallel make output. Serialize the kernel bootstrap so a
+          # header install race is avoided and any remaining error is visible.
+          export JOBS=1
+
           # The board remains marked as an example while its firmware and
           # payload inputs are being completed. This build intentionally uses
           # the existing diagnostic bypass and stops before prelinking.
