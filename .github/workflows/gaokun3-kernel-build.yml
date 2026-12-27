@@ -3,7 +3,7 @@ name: Build Gaokun3 minimal XNU kernel
 on:
   workflow_dispatch:
 
-permissions: { contents: read }
+permissions: {}
 
 jobs:
   build:
@@ -71,18 +71,6 @@ jobs:
             fetch \
             -D "$device"
 
-      - name: Pin ARM driver revisions
-        run: |
-          git -C upstream/UniXNU/drivers/ArmCpu checkout --detach 42c850d574d20ad2f4e0eda483b2238875b57111
-          git -C upstream/UniXNU/drivers/ArmDTPlatform checkout --detach e8bd8d5de395c6cbc00d762c1bef57dbd15a448d
-      - name: Record Gaokun3 status
-        shell: bash
-        run: |
-          set -euxo pipefail
-
-          unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
-          device="$GITHUB_WORKSPACE/platform/gaokun3"
-
           python3 "$unixnu/unixnu" \
             status --json \
             -D "$device" \
@@ -112,7 +100,7 @@ jobs:
 
           python3 "$unixnu/scripts/make-adt.py" \
             --dtb "$output/gaokun3-hardware.dtb" \
-            --os-profile "$unixnu/profiles/os/ipados-27.0.1-24A446/profile.toml" \
+            --os-profile "$unixnu/profiles/os/ipados-17.7.11-21H461/profile.toml" \
             --board "$device/board.toml" \
             --output "$output/gaokun3.adt"
 
@@ -120,19 +108,6 @@ jobs:
             "$output/gaokun3.adt" \
             | tee "$RUNNER_TEMP/gaokun3-adt-validation.log"
 
-      - name: Inspect weak-import linker policy
-        shell: bash
-        run: |
-          grep -R -n \
-            --include='*.sh' \
-            --include='*.mk' \
-            --include='Makefile*' \
-            --include='*.patch' \
-            --include='*.yml' \
-            --include='*.yaml' \
-            -- 'no_weak_imports' \
-            .github tools upstream/UniXNU 2>/dev/null || true
-          
       - name: Build native Gaokun3 XNU kernel
         shell: bash
         run: |
@@ -170,43 +145,10 @@ jobs:
             "$device" \
             2>&1 | tee "$RUNNER_TEMP/gaokun3-kernel-build.log"
 
-      - name: Locate ArmCpu weak imports
-        if: always()
-        shell: bash
-        run: |
-          set +e
-
-          echo "=== ArmCpu declarations ==="
-          git -C upstream/UniXNU/drivers/ArmCpu grep -n -E \
-            'arm64_platform_idle_enter_hook|arm64_platform_idle_resume_hook|arm64_platform_sleep_hook|native_external_display_active|native_legacy_panel_off|sheng_sched_has_active_gpu_render|sheng_system_sleeping' || true
-
-          echo "=== Sheng archive ==="
-          find upstream/UniXNU/out/gaokun3 \
-            -type f -name 'libShengPlatformPower.a' -print
-
-          echo "=== linker policy ==="
-          grep -R -n -E \
-            --include='*.log' \
-            --include='*.filelist' \
-            --include='*.mk' \
-            --include='Makefile*' \
-            -- 'no_weak_imports|-undefined|weak_import' \
-            upstream/UniXNU/out/gaokun3 \
-            upstream/UniXNU/.cache 2>/dev/null || true
-          
       - name: Build UniXNU package and Gaokun3 DarwinBoot
         shell: bash
         run: |
           set -euxo pipefail
-          exec > >(tee "$RUNNER_TEMP/gaokun3-uefi-build.log") 2>&1
-          brew install llvm lld
-          export CLANGDWARF_BIN="$(brew --prefix llvm)/bin/"
-          export PATH="$(brew --prefix lld)/bin:$(brew --prefix llvm)/bin:$PATH"
-          command -v clang
-          command -v ld.lld
-          ld.lld --version
-          command -v llvm-ar
-          command -v llvm-lib
 
           unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
           device="$GITHUB_WORKSPACE/platform/gaokun3"
@@ -227,33 +169,22 @@ jobs:
           export UNIXNU_EDK2="$edk2"
           export UNIXNU_BUILD_DIR="$build_root/package"
           export JOBS="$(sysctl -n hw.logicalcpu)"
-          grep -q '^build -p ' "$unixnu/package/build.sh"
-          sed -i '' 's/^build -p /build -v -p /; s@ >/dev/null@@' "$unixnu/package/build.sh"
-          grep -q '^build -v -p ' "$unixnu/package/build.sh"
 
-          bash "$unixnu/package/build.sh" -b DEBUG -t CLANGDWARF
+          bash "$unixnu/package/build.sh" -b DEBUG -t CLANGPDB
 
           export WORKSPACE="$build_root/darwinboot"
           export PACKAGES_PATH="$device/drivers/DarwinBoot:$unixnu/package:$edk2"
           export EDK_TOOLS_PATH="$edk2/BaseTools"
+          export CONF_PATH="$build_root/darwinboot/Build/Conf"
           export PYTHON_COMMAND=python3
           export PATH="$EDK_TOOLS_PATH/BinWrappers/PosixLike:$EDK_TOOLS_PATH/Source/C/bin:$PATH"
 
-          mkdir -p "$WORKSPACE/Conf"
-          cp -f "$UNIXNU_BUILD_DIR/Build/Conf/tools_def.txt" "$WORKSPACE/Conf/tools_def.txt"
-          cp -f "$UNIXNU_BUILD_DIR/Build/Conf/build_rule.txt" "$WORKSPACE/Conf/build_rule.txt"
-          cp -f "$UNIXNU_BUILD_DIR/Build/Conf/target.txt" "$WORKSPACE/Conf/target.txt"
-
-          export CONF_PATH="$WORKSPACE/Conf"
-
-          test -s "$WORKSPACE/Conf/tools_def.txt"
-          test -s "$WORKSPACE/Conf/build_rule.txt"
-          test -s "$WORKSPACE/Conf/target.txt"
-          build -v \
+          mkdir -p "$CONF_PATH"
+          build \
             -p DarwinBootPkg/DarwinBoot.dsc \
             -a AARCH64 \
             -b DEBUG \
-            -t CLANGDWARF \
+            -t CLANGPDB \
             -n "$JOBS"
 
       - name: Stage minimal Gaokun3 ESP
@@ -263,8 +194,8 @@ jobs:
 
           unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
           package_out="$RUNNER_TEMP/gaokun3-uefi-build/package/Build/Out/AARCH64-DEBUG"
-          darwinboot_out="$RUNNER_TEMP/gaokun3-uefi-build/darwinboot/Build/DarwinBoot/DEBUG_CLANGDWARF/AARCH64"
-          kernel="$unixnu/out/gaokun3/ipados-27.0.1-24A446/gaokun3/kernel/kernel.macho"
+          darwinboot_out="$RUNNER_TEMP/gaokun3-uefi-build/darwinboot/Build/DarwinBoot/DEBUG_CLANGPDB/AARCH64"
+          kernel="$unixnu/out/gaokun3/ipados-17.7.11-21H461/gaokun3/kernel/kernel.macho"
           adt="$RUNNER_TEMP/gaokun3-device-tree/gaokun3.adt"
           esp="$RUNNER_TEMP/gaokun3-esp"
 
@@ -305,7 +236,7 @@ jobs:
           title = "Gaokun3 XNU"
           type = "xnu"
           path = "Payloads/kernel.macho"
-          args = "-v boot-progress=1 platform-sleep=0 armcpu-psci-idle=0"
+          args = "-v boot-progress=1"
           EOF
 
           mkdir -p "$RUNNER_TEMP/gaokun3-chain"
@@ -329,7 +260,7 @@ jobs:
           set -euxo pipefail
 
           unixnu="$GITHUB_WORKSPACE/upstream/UniXNU"
-          output="$unixnu/out/gaokun3/ipados-27.0.1-24A446/gaokun3"
+          output="$unixnu/out/gaokun3/ipados-17.7.11-21H461/gaokun3"
           artifact="$RUNNER_TEMP/gaokun3-artifact"
 
           mkdir -p "$artifact"
@@ -346,26 +277,7 @@ jobs:
 
           shasum -a 256 "$artifact"/* \
             | tee "$artifact/SHA256SUMS"
-      - name: Diagnose ARM64e link symbols
-        if: always()
-        shell: bash
-        run: |
-          pattern='arm64_platform_idle_enter_hook|arm64_platform_idle_resume_hook|arm64_platform_sleep_hook|native_external_display_active|native_legacy_panel_off|sheng_sched_has_active_gpu_render|sheng_system_sleeping'
 
-          if [[ ! -d upstream/UniXNU/out/gaokun3 ]]; then
-            echo "Gaokun3 build output directory not found"
-            exit 0
-          fi
-
-          find upstream/UniXNU/out/gaokun3 -type f \
-            \( -name '*.o' -o -name '*.a' \) -print0 |
-          while IFS= read -r -d '' file; do
-            matches="$(xcrun nm -m "$file" 2>/dev/null | grep -E "$pattern" || true)"
-            if [[ -n "$matches" ]]; then
-              printf '\n== %s ==\n%s\n' "$file" "$matches"
-            fi
-          done
-          
       - name: Upload Gaokun3 minimal kernel
         uses: actions/upload-artifact@v4
         with:
@@ -384,7 +296,6 @@ jobs:
             ${{ runner.temp }}/gaokun3-porting-record.log
             ${{ runner.temp }}/gaokun3-adt-validation.log
             ${{ runner.temp }}/gaokun3-kernel-build.log
-            ${{ runner.temp }}/gaokun3-uefi-build.log
           if-no-files-found: warn
           retention-days: 30
 
