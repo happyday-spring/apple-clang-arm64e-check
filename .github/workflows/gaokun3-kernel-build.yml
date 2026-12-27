@@ -225,9 +225,9 @@ jobs:
           export UNIXNU_EDK2="$edk2"
           export UNIXNU_BUILD_DIR="$build_root/package"
           export JOBS="$(sysctl -n hw.logicalcpu)"
-          grep -q '^build -p ' "$uninxu/package/build.sh"
-          sed -i '' 's/^build -p /build -v -p /; s@ >/dev/null@@' "$uninxu/package/build.sh"
-          grep -q '^build -v -p ' "$uninxu/package/build.sh"
+          grep -q '^build -p ' "$unixnu/package/build.sh"
+          sed -i '' 's/^build -p /build -v -p /; s@ >/dev/null@@' "$unixnu/package/build.sh"
+          grep -q '^build -v -p ' "$unixnu/package/build.sh"
 
           bash "$unixnu/package/build.sh" -b DEBUG -t CLANGDWARF
 
