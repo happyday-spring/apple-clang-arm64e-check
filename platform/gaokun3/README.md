@@ -5,19 +5,19 @@ target. It is intentionally marked as an example while its source and hardware
 inputs are incomplete. UniXNU must not build or package it in this state.
 
 The project-level target remains iPadOS. The selected profile is
-`ipados-27.0.1-24A446`, whose UniXNU profile uses arm64e and XNU
-`12377.121.6`. The board now selects 16 KiB CPU page tables based on same-SoC
-SC8280XP references. Per-core PAC, TGran16, and EL2 checks remain necessary on
-the target before boot validation.
+`ipados-17.7.11-21H461`, whose UniXNU profile uses plain arm64 and XNU
+`10063.141.1`. The board selects 16 KiB CPU page tables based on same-SoC
+SC8280XP references. TGran16 and EL2 checks remain necessary on the target
+before boot validation.
 
 ## Build and hardware status
 
 - `feeds.toml` resolves the local `soc/sc8280xp` source for the DTS-backed
   CPU, GICv3, and timer. The external SC8280XP component reference is
   recorded in `soc/sc8280xp/soc.toml` and remains under review.
-- The iPadOS 27 arm64e profile requires PAC on every enabled core, and the
-  selected 16 KiB page mode requires TGran16. Core-source references support
-  these choices, while the target per-core register and EL2 checks remain
+- The iPadOS 17 plain arm64 profile avoids the arm64e PAC key and instruction
+  path. The selected 16 KiB page mode requires TGran16. Core-source references
+  support this choice, while the target per-core register and EL2 checks remain
   uncollected.
 - A Gaokun3 Android UEFI boot-manager reference is available at
   `upstream/gk3boot-e4c9cf0de8fc50eab8e87ecc3fa859c1477ebae2`. It hands off

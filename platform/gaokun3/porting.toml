@@ -3,18 +3,18 @@ schema_version = 1
 [device]
 name = "gaokun3"
 soc = "SC8280XP"
-os_profile = "ipados-27.0.1-24A446"
+os_profile = "ipados-17.7.11-21H461"
 summary = "Initial UniXNU device-repository scaffold. Profile selection is provisional and the hardware, SoC, firmware, and host build inputs remain incomplete."
 
 [[area]]
 id = "configuration"
 status = "planned"
-components = []
+components = ["SoftwareAES"]
 paths = ["board.toml", "feeds.toml", "configs/**", "patches/xnu/series"]
-inputs = ["Reviewed SC8280XP UniXNU SoC repository and immutable commit", "Selected iPadOS profile and 16 KiB CPU page mode, with target PAC/TGran16/EL2 validation pending"]
+inputs = ["Reviewed SC8280XP UniXNU SoC repository and immutable commit", "Selected iPadOS 17 profile and 16 KiB CPU page mode, with target TGran16/EL2 validation pending"]
 configuration = ["Populate board source pins, component selections, defconfig fragments, and ordered patch series from reviewed inputs"]
 procedure = ["Resolve the board with unixnu defconfig, fetch, status --json, and tree on a supported host"]
-findings = ["The board records the iPadOS 27 arm64e profile and 16 KiB CPU page mode based on the UniXNU profile and same-SoC references. The SC8280XP SoC source remains missing, and target PAC/TGran16/EL2 capability is not verified"]
+findings = ["The board records the iPadOS 17.7.11 plain arm64 profile and a 16 KiB CPU page-mode override based on same-SoC references. The SC8280XP SoC source remains incomplete, and target TGran16/EL2 capability is not verified"]
 completion = ["All selected source pins resolve and the reported profiles, dependencies, and patch order match the reviewed board inputs"]
 limits = ["The empty component list and absent SoC feed prevent configuration resolution"]
 next_action = ["Identify and review a UniXNU-compatible SC8280XP SoC source"]
@@ -45,7 +45,7 @@ procedure = ["Build and capture early CPU, timer, and interrupt checkpoints on t
 findings = ["The pinned Linux DTS provides a reference CPU topology. The board DTS sets /cpus/timebase-frequency from the MateBook UEFI measurement. UniXNU copies this single cell to each generated ADT CPU node. The Gaokun3 DarwinBoot override reads CNTFRQ_EL0 and patches the unique running CPU's four-byte ADT property. The synthetic WSL host test passed. The EDK II build and loader handoff remain pending."]
 completion = ["Every enabled CPU reaches its checkpoint and timer/IPI handling passes on each enabled CPU"]
 limits = ["The MateBook UEFI probe measured CNTFRQ_EL0 at 19200000 Hz on the executing CPU. The rebuilt ADT carries that value on all eight CPU nodes. Per-core capabilities and XNU CPU/GIC handoff remain unverified"]
-next_action = ["Compile the host-tested DarwinBoot timebase fixup in EDK II and verify CPU identity, CPU/GIC handoff data, and per-core PAC/TGran16/EL on the target"]
+next_action = ["Compile the host-tested DarwinBoot timebase fixup in EDK II and verify CPU identity, CPU/GIC handoff data, and per-core TGran16/EL on the target"]
 evidence = []
 
 [[area]]
@@ -56,7 +56,7 @@ paths = ["dts/**", "configs/**", "scripts/**"]
 inputs = ["UEFI memory map, runtime DTB/ADT, reserved regions, and DMA/SMMU ownership"]
 configuration = ["Derive memory and reservation nodes only from target firmware evidence"]
 procedure = ["Compare the captured memory map with the built handoff tree and inspect DMA ranges"]
-findings = ["The SC8280XP Linux memory node has a zero size because its bootloader is expected to fill it. UniXNU devicetree.py checks for one enabled memory node and one reg tuple but currently serializes zero size. The pinned iPadOS XNU 12377.121.6 reads dram-base/dram-size as actual DRAM bounds in both classic and SPTM initialization, and pmap requires a nonzero range to classify DRAM addresses. DarwinBoot puts its selected kernel window in boot_args physBase/memSize and excluded-range properties, which are separate values. HakiOS 22.5 writes its window into dram-base/dram-size, so that behavior does not establish the values expected by this target XNU revision."]
+findings = ["The SC8280XP Linux memory node has a zero size because its bootloader is expected to fill it. UniXNU devicetree.py checks for one enabled memory node and one reg tuple but currently serializes zero size. The pinned iPadOS 17 XNU 10063.141.1 reads dram-base/dram-size as actual DRAM bounds in both classic and SPTM initialization, and pmap requires a nonzero range to classify DRAM addresses. DarwinBoot puts its selected kernel window in boot_args physBase/memSize and excluded-range properties, which are separate values. HakiOS 22.5 writes its window into dram-base/dram-size, so that behavior does not establish the values expected by this target XNU revision."]
 completion = ["All handoff ranges are accounted for and enabled DMA engines use verified mappings"]
 limits = ["The MateBook UEFI map contains 43 descriptors, with RAM in disjoint physical ranges. The full installed DRAM layout, final handoff map, and SMMU ownership remain pending"]
 next_action = ["Compare the captured UEFI map with the runtime device tree or an equivalent firmware DRAM map. Verify that the proposed XNU DRAM bounds and kernel window preserve all holes and reservations before replacing the zero-size marker"]

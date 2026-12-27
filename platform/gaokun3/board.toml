@@ -5,33 +5,24 @@ example = true
 name = "gaokun3"
 soc = "SC8280XP"
 soc_source = "sc8280xp"
-os_profile = "ipados-27.0.1-24A446"
+os_profile = "ipados-17.7.11-21H461"
 description = "Huawei MateBook E Go research port for SC8280XP"
 kit = "gaokun3"
 
 [arch]
-# The iPadOS 27 arm64e profile uses the 16 KiB CPU page-table mode. Same-SoC
-# references select this granule. Runtime TGran16 and EL2 checks remain pending.
+# The iPadOS 17 profile uses plain arm64. Same-SoC SC8280XP references use
+# 16 KiB CPU page tables, so the board overrides the arch profile page size.
+# Runtime TGran16 and EL2 checks remain pending.
 page_size = 16384
 
 [components]
 # These are enough for the first kernel and ADT bring-up. Board peripherals
 # remain unselected until their XNU interfaces are reviewed.
-include = ["ArmDTPlatform", "ArmCpu", "DarwinBoot"]
+include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "DarwinBoot"]
 
 [kernel]
 defconfig = "gaokun3_defconfig"
 config_fragments = ["arch:configs/common.config", "soc:configs/sc8280xp.config", "os:configs/ipados.config"]
-patch_series = [
-  "arch:patches/xnu/series",
-  "soc:patches/xnu-12377/series",
-  "os:patches/xnu/series",
-]
-archives = [
-  "build-corecrypto-14.py",
-  "build-corecrypto-14.py --namespace",
-  "build-libpthread-kernel.py",
-]
 
 [device_tree]
 source = "device:dts/gaokun3.dts"
@@ -41,7 +32,7 @@ include_dirs = ["device:dts"]
 unixnu = "../../upstream/UniXNU"
 
 [package.defconfig]
-"ipados-27.0.1-24A446" = "gaokun3_defconfig"
+"ipados-17.7.11-21H461" = "gaokun3_defconfig"
 
 [payload]
 volume = "GAOKUN3ESP"
@@ -49,12 +40,7 @@ size_mib = 192
 loader = "payload"
 title = "Gaokun3 UniXNU"
 dram_size = "0x800000000"
-kernel_args = [
-  "-v",
-  "boot-progress=1",
-  "platform-sleep=0",
-  "armcpu-psci-idle=0"
-]
+kernel_args = ["-v", "boot-progress=1"]
 
 [payload.adt]
 # The first handoff uses a 256 MiB DarwinBoot window. The UEFI map contains
