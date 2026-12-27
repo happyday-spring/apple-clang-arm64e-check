@@ -35,6 +35,11 @@ jobs:
           cmake --version
           ninja --version
           brew install dtc llvm
+          llvm_prefix="$(brew --prefix llvm)"
+          for tool in llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-objdump llvm-readobj; do
+            test -x "$llvm_prefix/bin/$tool"
+          done
+          "$llvm_prefix/bin/llvm-ar" --version | head -n 1
 
       - name: Fetch UniXNU
         shell: bash
