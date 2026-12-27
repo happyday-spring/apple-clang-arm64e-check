@@ -305,7 +305,7 @@ jobs:
           title = "Gaokun3 XNU"
           type = "xnu"
           path = "Payloads/kernel.macho"
-          args = "-v boot-progress=1"
+          args = "-v boot-progress=1 platform-sleep=0 armcpu-psci-idle=0"
           EOF
 
           mkdir -p "$RUNNER_TEMP/gaokun3-chain"
