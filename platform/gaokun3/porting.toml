@@ -9,7 +9,7 @@ summary = "Initial UniXNU device-repository scaffold. Profile selection is provi
 [[area]]
 id = "configuration"
 status = "planned"
-components = ["SoftwareAES"]
+components = ["SoftwareAES", "XnuPrelink"]
 paths = ["board.toml", "feeds.toml", "configs/**", "patches/xnu/series"]
 inputs = ["Reviewed SC8280XP UniXNU SoC repository and immutable commit", "Selected iPadOS 17 profile and 16 KiB CPU page mode, with target TGran16/EL2 validation pending"]
 configuration = ["Populate board source pins, component selections, defconfig fragments, and ordered patch series from reviewed inputs"]
