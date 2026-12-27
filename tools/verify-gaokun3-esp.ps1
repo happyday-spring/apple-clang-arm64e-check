@@ -28,6 +28,9 @@ $config = Get-Content -LiteralPath (Join-Path $root 'EFI\UniXNU\unixnu.toml') -R
 if ($config -notmatch 'path\s*=\s*"Payloads/kernel\.macho"') {
     throw 'unixnu.toml does not select Payloads/kernel.macho'
 }
+if ($config -notmatch 'args\s*=\s*"[^"]*window-auto=0') {
+    throw 'unixnu.toml does not force window-auto=0 for Gaokun3'
+}
 
 if (-not $Sha256Sums) {
     $candidates = @(
