@@ -1,3 +1,4 @@
 # Gaokun3-specific XNU patches for iPadOS 17.7.11 / XNU 10063.141.1.
 gaokun3-boot-progress-17.patch
 gaokun3-platform-hooks-17.patch
+gaokun3-panic-region-null-17.patch

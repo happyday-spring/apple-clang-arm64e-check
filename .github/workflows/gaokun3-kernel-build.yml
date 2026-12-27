@@ -146,8 +146,9 @@ jobs:
           export JOBS=1
 
           # The board remains marked as an example while its firmware and
-          # payload inputs are being completed. This build intentionally uses
-          # the existing diagnostic bypass and stops before prelinking.
+          # payload inputs are being completed. This build keeps the native
+          # kernel and skips prelinking so the source-level boot fix can be
+          # tested directly.
           cat > "$RUNNER_TEMP/build-gaokun3-kernel.py" <<'PY'
           import sys
           from pathlib import Path
@@ -173,6 +174,23 @@ jobs:
             "$unixnu" \
             "$device" \
             2>&1 | tee "$RUNNER_TEMP/gaokun3-kernel-build.log"
+
+          # Verify the board-specific panic-region guard in the exact XNU
+          # source tree used by the successful kernel build. Without this
+          # guard, Gaokun3 reaches check_for_panic_log() with no firmware
+          # panic-log region and stalls in the first console setup.
+          xnu_work="$unixnu/out/gaokun3/ipados-17.7.11-21H461/gaokun3/tree/.cache/xnu-work"
+          test -f "$xnu_work/pexpert/arm/pe_init.c"
+          grep -q 'Gaokun3 has no verified firmware panic-log region' \
+            "$xnu_work/pexpert/arm/pe_init.c"
+          grep -q 'gaokun3-panic-region-null-17.patch' \
+            "$unixnu/out/gaokun3/ipados-17.7.11-21H461/gaokun3/xnu-patches.list"
+          cp "$unixnu/out/gaokun3/ipados-17.7.11-21H461/gaokun3/xnu-patches.list" \
+            "$RUNNER_TEMP/gaokun3-xnu-patches.list"
+          shasum -a 256 \
+            "$device/patches/xnu/gaokun3-panic-region-null-17.patch" \
+            "$xnu_work/pexpert/arm/pe_init.c" \
+            > "$RUNNER_TEMP/gaokun3-panic-guard-checksums"
 
       - name: Build UniXNU package and Gaokun3 DarwinBoot
         shell: bash
@@ -302,7 +320,7 @@ jobs:
           title = "Gaokun3 XNU"
           type = "xnu"
           path = "Payloads/kernel.macho"
-          args = "-v boot-progress=1"
+          args = "-v boot-progress=1 window-auto=0"
           EOF
 
           mkdir -p "$RUNNER_TEMP/gaokun3-chain"
@@ -363,6 +381,8 @@ jobs:
             ${{ runner.temp }}/gaokun3-adt-validation.log
             ${{ runner.temp }}/gaokun3-kernel-build.log
             ${{ runner.temp }}/gaokun3-darwinboot-build.log
+            ${{ runner.temp }}/gaokun3-xnu-patches.list
+            ${{ runner.temp }}/gaokun3-panic-guard-checksums
           if-no-files-found: warn
           retention-days: 30
 

@@ -1,0 +1,13 @@
+diff --git a/pexpert/arm/pe_init.c b/pexpert/arm/pe_init.c
+--- a/pexpert/arm/pe_init.c
++++ b/pexpert/arm/pe_init.c
+@@ -198,2 +198,9 @@ check_for_panic_log(void)
+ #endif
++	/* Gaokun3 has no verified firmware panic-log region.  The generic path
++	 * leaves gPanicBase unset in that case; avoid dereferencing or clearing
++	 * an unmapped region during the first console setup. */
++	if (gPanicBase == 0 || gPanicSize < sizeof(struct embedded_panic_header)) {
++		return;
++	}
++
+ 	panic_info = (struct embedded_panic_header *)gPanicBase;

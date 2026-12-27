@@ -2,7 +2,9 @@
 
 This is the format 2 device-repository scaffold for the MateBook E Go research
 target. It is intentionally marked as an example while its source and hardware
-inputs are incomplete. UniXNU must not build or package it in this state.
+inputs are incomplete. The full `unixnu release` path must not package it in
+this state. The diagnostic GitHub Actions workflow deliberately overrides the
+example guard to build only a minimal native kernel and DarwinBoot chain.
 
 The project-level target remains iPadOS. The selected profile is
 `ipados-17.7.11-21H461`, whose UniXNU profile uses plain arm64 and XNU
@@ -47,6 +49,10 @@ before boot validation.
   a zero framebuffer base. The reference framebuffer is disabled in the DTS
   pending verification. The [capture guide](../../docs/hardware/gaokun3-uefi-capture.md)
   records the data and remaining firmware handoff inputs.
+- The 2026-12-28 source preparation adds a null panic-region guard for the
+  first console setup and records the selected patch in the Actions evidence.
+  It removes the known diagnostic `bzero` stall; it does not supply storage,
+  root-volume, Data, or native display support.
 
 Detailed evidence and the next required inputs are in
 [`../../docs/decisions/initial-porting-baseline.md`](../../docs/decisions/initial-porting-baseline.md)
