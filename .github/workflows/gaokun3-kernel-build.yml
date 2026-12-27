@@ -34,7 +34,7 @@ jobs:
           python3 --version
           cmake --version
           ninja --version
-          brew install dtc
+          brew install dtc llvm
 
       - name: Fetch UniXNU
         shell: bash
@@ -192,10 +192,17 @@ jobs:
           export UNIXNU_BUILD_DIR="$build_root/package"
           export JOBS="$(sysctl -n hw.logicalcpu)"
 
-          # EDK2's CLANGDWARF definitions invoke llvm-ar by name. On the
-          # macOS runner it is inside the selected Xcode toolchain, not on the
-          # default PATH used by the shell.
-          llvm_bin="$(dirname "$(xcrun --find llvm-ar)")"
+          # Xcode 26.5 does not expose llvm-ar through xcrun. EDK2's
+          # CLANGDWARF definitions invoke LLVM binutils by name, so expose
+          # only those tools from Homebrew and keep Apple's clang selected.
+          homebrew_llvm="$(brew --prefix llvm)"
+          llvm_bin="$RUNNER_TEMP/llvm-bin"
+          mkdir -p "$llvm_bin"
+          for tool in llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-objdump llvm-readobj; do
+            if [[ -x "$homebrew_llvm/bin/$tool" ]]; then
+              ln -sf "$homebrew_llvm/bin/$tool" "$llvm_bin/$tool"
+            fi
+          done
           test -x "$llvm_bin/llvm-ar"
           export PATH="$llvm_bin:$PATH"
           command -v llvm-ar
