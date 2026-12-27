@@ -56,6 +56,22 @@ jobs:
           git -C "$GITHUB_WORKSPACE/upstream/UniXNU" \
             submodule update --init --recursive
 
+      - name: Select iPadOS 17 compatible XNU patch series
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          series="$GITHUB_WORKSPACE/upstream/UniXNU/profiles/os/ipados-17.7.11-21H461/patches/xnu/series"
+
+          # The shared boot-progress patch targets newer XNU source layout and
+          # does not apply cleanly to XNU 10063.141.1. The board patch series
+          # supplies the compatible Gaokun3/iPadOS 17 subset instead.
+          sed -i.bak '/zzz-boot-progress\.patch/d' "$series"
+
+          grep -q 'xnu-10063.141.1-security-init.patch' "$series"
+          grep -q 'xnu-10063.141.1-sparse-index.patch' "$series"
+          cat "$series"
+
       - name: Resolve Gaokun3 configuration
         shell: bash
         run: |
